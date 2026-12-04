@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OncoTrace — prototype</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="logo">◷</span> OncoTrace <small>prototype Hack’n’Heal 2026</small></div>
+    <nav>
+      <button class="tab active" data-tab="patient">Patient</button>
+      <button class="tab" data-tab="doctor">Médecin</button>
+      <button class="tab" data-tab="plan">Plan (soignant)</button>
+      <button class="tab" data-tab="about">Limites</button>
+    </nav>
+  </header>
+  <div class="banner">Prototype · données <b>fictives</b> uniquement · ne pose aucun diagnostic et ne remplace pas l’avis de votre équipe soignante.</div>
+
+  <main>
+    <!-- PATIENT -->
+    <section id="tab-patient" class="panel active">
+      <div class="card">
+        <h2>Comment vous sentez-vous ?</h2>
+        <p class="hint">Écrivez ou dictez en français, en darija ou en arabe. Ex. : « 3andi ghatyen men el bera7, chwaya » ou « skhana 38,4 ce soir ».</p>
+        <textarea id="note" rows="3" placeholder="Votre message…"></textarea>
+        <div class="row">
+          <label>Date de la note <input type="date" id="noteDate"></label>
+          <button id="mic" class="ghost" title="Dictée vocale (navigateur)">🎤 Dicter</button>
+          <select id="micLang" title="Langue de dictée"><option value="fr-FR">FR</option><option value="ar-TN">AR-TN</option></select>
+          <button id="analyze" class="primary">Analyser</button>
+        </div>
+      </div>
+
+      <div id="proposal" class="card hidden"></div>
+
+      <div class="card">
+        <div class="row between"><h2>Mon journal</h2>
+          <div><button id="loadDemo" class="ghost">Charger le cas fictif « Hédi »</button> <button id="reset" class="ghost danger">Effacer</button></div>
+        </div>
+        <ol id="journal" class="journal"></ol>
+      </div>
+    </section>
+
+    <!-- DOCTOR -->
+    <section id="tab-doctor" class="panel">
+      <div class="card" id="summary"></div>
+    </section>
+
+    <!-- PLAN -->
+    <section id="tab-plan" class="panel">
+      <div class="card">
+        <h2>Plan de traitement prescrit</h2>
+        <p class="hint">Saisi par l’équipe soignante, <b>jamais</b> par le patient ni par l’IA. (Dans ce prototype : <span class="tag sim">simulé</span>)</p>
+        <label>Protocole <input id="protocol" type="text"></label>
+        <label>Contact du service <input id="contact" type="text"></label>
+        <h3>Dates des séances (J1 de chaque cycle)</h3>
+        <ul id="cycles" class="cycles"></ul>
+        <div class="row"><input type="date" id="newCycle"><button id="addCycle" class="ghost">Ajouter un cycle</button></div>
+      </div>
+      <div class="card">
+        <h2>Réglages IA (optionnel)</h2>
+        <p class="hint">Par défaut, l’extraction est <b>locale et déterministe</b>. Avec une clé API Claude, un LLM propose la structuration (toujours confirmée par le patient, alertes toujours par règles). Clé gardée seulement pour cet onglet (sessionStorage).</p>
+        <div class="row"><input id="apiKey" type="password" placeholder="Clé API (facultatif)"><input id="model" type="text" value="claude-haiku-5-5"><button id="saveKey" class="ghost">Enregistrer</button></div>
+      </div>
+    </section>
+
+    <!-- ABOUT -->
+    <section id="tab-about" class="panel">
+      <div class="card about">
+        <h2>Ce que fait OncoTrace — et ce qu’il ne fait pas</h2>
+        <table>
+          <tr><th>Fonction</th><th>Statut</th><th>Preuve</th></tr>
+          <tr><td>Texte libre → entrée structurée (symptôme, début, intensité, médicament)</td><td><span class="tag ok">réalisé</span> (local) · <span class="tag part">optionnel</span> (LLM)</td><td>tests/extractor.test.js</td></tr>
+          <tr><td>Confirmation par le patient avant enregistrement</td><td><span class="tag ok">réalisé</span></td><td>écran Patient</td></tr>
+          <tr><td>Alertes par règles (fièvre ≥ 38 °C, saignement, etc.)</td><td><span class="tag ok">réalisé</span></td><td>tests/redflags.test.js</td></tr>
+          <tr><td>Rattachement au cycle (C2 J3)</td><td><span class="tag ok">réalisé</span></td><td>tests/timeline.test.js</td></tr>
+          <tr><td>Résumé médecin avec source de chaque ligne</td><td><span class="tag ok">réalisé</span></td><td>écran Médecin</td></tr>
+          <tr><td>Données manquantes signalées (jamais inventées)</td><td><span class="tag ok">réalisé</span></td><td>tests + cas « fourmillements »</td></tr>
+          <tr><td>Plan saisi par l’équipe soignante</td><td><span class="tag sim">simulé</span></td><td>pas de connexion hospitalière</td></tr>
+          <tr><td>Dictée en darija</td><td><span class="tag part">partiel</span></td><td>dépend du navigateur (ar-TN)</td></tr>
+          <tr><td>Validation clinique</td><td><span class="tag no">non réalisé</span></td><td>à faire avec un oncologue</td></tr>
+        </table>
+        <h3>Jamais</h3>
+        <ul>
+          <li>Pas de diagnostic, pas de triage, pas de « c’est normal ».</li>
+          <li>Pas de suggestion de médicament ni de dose ; pas de modification du protocole.</li>
+          <li>Pas de donnée patient réelle (loi tunisienne n° 2004-63).</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <div id="srcPop" class="pop hidden"></div>
+
+  <script src="js/extractor.js"></script>
+  <script src="js/redflags.js"></script>
+  <script src="js/timeline.js"></script>
+  <script src="js/llm.js"></script>
+  <script src="js/demo.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
