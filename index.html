@@ -21,6 +21,26 @@
   <main>
     <!-- PATIENT -->
     <section id="tab-patient" class="panel active">
+      <div class="card sensor">
+        <div class="row between">
+          <h2>Bracelet (Fitbit Air · partage de fréquence cardiaque)</h2>
+          <span id="sStatus" class="tag">déconnecté</span>
+        </div>
+        <p class="hint">Sur le téléphone : Google Health › Connexions › votre appareil › <b>Partager la fréquence cardiaque</b>, puis « Connecter ». Lecture du service Bluetooth standard (0x180D), en direct.</p>
+        <div class="live">
+          <div class="bpm"><span id="sBpm">--</span><small>bpm</small></div>
+          <canvas id="sChart" width="560" height="90"></canvas>
+        </div>
+        <div class="row">
+          <button id="sConnect" class="ghost">🔗 Connecter le bracelet</button>
+          <button id="sSim" class="ghost">Mode simulé (démo)</button>
+          <button id="sStop" class="ghost">Arrêter</button>
+          <button id="markNow" class="primary">● Je ressens quelque chose maintenant</button>
+        </div>
+        <p class="hint">La fréquence cardiaque au poignet est un <b>contexte</b> joint à votre signalement. Elle ne déclenche ni n’annule aucune alerte.</p>
+        <div id="markBox" class="hidden"></div>
+      </div>
+
       <div class="card">
         <h2>Comment vous sentez-vous ?</h2>
         <p class="hint">Écrivez ou dictez en français, en darija ou en arabe. Ex. : « 3andi ghatyen men el bera7, chwaya » ou « skhana 38,4 ce soir ».</p>
@@ -79,6 +99,7 @@
           <tr><td>Résumé médecin avec source de chaque ligne</td><td><span class="tag ok">réalisé</span></td><td>écran Médecin</td></tr>
           <tr><td>Données manquantes signalées (jamais inventées)</td><td><span class="tag ok">réalisé</span></td><td>tests + cas « fourmillements »</td></tr>
           <tr><td>Plan saisi par l’équipe soignante</td><td><span class="tag sim">simulé</span></td><td>pas de connexion hospitalière</td></tr>
+          <tr><td>Fréquence cardiaque en direct (Fitbit Air, Bluetooth standard) jointe au signalement</td><td><span class="tag ok">réalisé</span> · contexte uniquement</td><td>tests/all.test.js (décodage 0x2A37) · démo live</td></tr>
           <tr><td>Dictée en darija</td><td><span class="tag part">partiel</span></td><td>dépend du navigateur (ar-TN)</td></tr>
           <tr><td>Validation clinique</td><td><span class="tag no">non réalisé</span></td><td>à faire avec un oncologue</td></tr>
         </table>
@@ -99,6 +120,7 @@
   <script src="js/timeline.js"></script>
   <script src="js/llm.js"></script>
   <script src="js/demo.js"></script>
+  <script src="js/sensor.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

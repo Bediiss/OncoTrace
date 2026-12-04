@@ -12,6 +12,18 @@ Ouvrir `index.html` dans Chrome ou Edge → **Charger le cas fictif « Hédi »*
 
 Tests : `node --test tests/all.test.js` (Node ≥ 18, aucune dépendance).
 
+
+## Bracelet connecté : Fitbit Air en direct (MVP)
+
+Le Fitbit Air diffuse sa fréquence cardiaque via le **service Bluetooth LE standard Heart Rate (0x180D)** quand on active *Google Health › Connexions › appareil › Partager la fréquence cardiaque*. OncoTrace la lit **en direct** dans Chrome/Edge (Web Bluetooth, sur `localhost` ou https), sans rétro-ingénierie ni API privée.
+
+- **« Je ressens quelque chose maintenant »** : horodate le signalement et y joint la FC (médiane des 30 dernières secondes). Le patient le décrit tout de suite ou l’enregistre « à détailler ».
+- Le résumé médecin affiche une table *Signalements au bracelet* (moment, cycle, FC, ce que le patient a décrit, lien #E).
+- **Sécurité** : la FC au poignet est un **contexte**. Elle ne déclenche, n’annule ni ne remplace aucune alerte (test dédié). Pas d’inférence de fièvre à partir du capteur.
+- Mode **simulé** clairement étiqueté si aucun bracelet n’est disponible.
+- Lancer : `python -m http.server 8765` dans le dossier, puis ouvrir `http://localhost:8765` dans Chrome → « Connecter le bracelet ».
+- Code : `js/sensor.js` (décodage 0x2A37 testé : 8/16 bits, contact, énergie, intervalles RR).
+
 ## Le problème (Annexe A)
 
 > Le patient sous chimiothérapie ou radiothérapie a besoin de retrouver quand ses symptômes sont apparus, comment ils ont évolué et quels médicaments il a pris, parce que son médecin a besoin d’un récit précis pour comprendre son évolution, mais aujourd’hui il se fie à sa mémoire et à des notes dispersées, sans lien avec ses dates de traitement.
@@ -66,7 +78,7 @@ Le suivi électronique des symptômes rapportés par le patient (PRO) pendant la
 | `js/timeline.js` | Rattachement au cycle (J1 = jour de séance), regroupement par symptôme, tendance, données manquantes. |
 | `js/app.js` | Interface : Patient / Médecin / Plan (soignant) / Limites. |
 | `js/demo.js` | Cas fictif. |
-| `tests/all.test.js` | 14 tests : extraction FR/darija/arabe, cas incomplet, cas sensible (fièvre sans mesure), règles, cycles, résumé. |
+| `tests/all.test.js` | 19 tests : extraction FR/darija/arabe, cas incomplet, cas sensible (fièvre sans mesure), règles, cycles, résumé. |
 
 ### Rôle de l’IA, et ses garde-fous
 - L’IA **structure** les mots du patient ; elle n’interprète pas, ne grade pas cliniquement, ne conseille pas.
@@ -99,6 +111,7 @@ Message affiché : « Contactez dès maintenant votre service d’oncologie. Si 
 | Règles d’alerte | ✅ réalisé, testé |
 | Rattachement au cycle / résumé médecin avec sources | ✅ réalisé, testé |
 | Plan saisi par l’équipe soignante | 🔵 simulé (pas d’intégration hospitalière) |
+| Fréquence cardiaque en direct (Fitbit Air, BLE standard) | ✅ réalisé — contexte uniquement, aucune alerte |
 | Dictée vocale | 🟡 partiel (Web Speech API du navigateur ; darija limitée) |
 | Validation clinique | ❌ non réalisée — seuils et lexique à valider par un oncologue |
 

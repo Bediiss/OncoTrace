@@ -49,3 +49,9 @@ th { color:var(--muted); font-weight:600; font-size:13px; }
 .cycles { padding-left:18px; }
 .about ul { padding-left:18px; }
 @media print { .top, .banner, #tab-patient, #tab-plan, #tab-about, button { display:none !important; } #tab-doctor { display:block !important; } .card { border:0; } }
+.sensor .live { display:flex; gap:16px; align-items:center; margin-top:8px; }
+.sensor .bpm { min-width:110px; font-size:40px; font-weight:700; color:#b42318; line-height:1; }
+.sensor .bpm small { font-size:13px; color:var(--muted); margin-left:4px; font-weight:400; }
+.sensor canvas { flex:1; width:100%; max-width:560px; height:90px; border:1px solid var(--line); border-radius:8px; background:#fcfcfd; }
+.mark { margin-top:10px; padding:10px 12px; border-radius:8px; background:var(--accent-2); color:var(--accent); }
+.chip.hr { background:#fdecea; color:#b42318; } .chip.warn { background:#fff3d6; color:#9a5b00; }

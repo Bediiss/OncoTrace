@@ -38,6 +38,7 @@
         catch (e) { proposal = X.extract(text, date); proposal.note = 'LLM indisponible (' + e.message + ') — extraction locale utilisée.'; }
       } else proposal = X.extract(text, date);
     } finally { $('#analyze').disabled = false; }
+    if (pendingMark) proposal.sensor = pendingMark;
     renderProposal();
   });
 
@@ -93,6 +94,7 @@
   function confirmEntry() {
     readForm();
     addEntry(proposal);
+    if (proposal.sensor) clearMark();
     proposal = null; $('#note').value = '';
     renderProposal(); render();
   }
@@ -100,6 +102,8 @@
   function addEntry(p) {
     state.seq += 1;
     const e = { id: 'E' + state.seq, entryDate: p.entryDate, text: p.text, source: p.source, symptoms: p.symptoms, onset: p.onset, severity: p.severity, temperature: p.temperature, medications: p.medications, confirmedByPatient: true };
+    if (p.sensor) e.sensor = p.sensor;
+    if (p.toDetail) e.toDetail = true;
     e.redflags = RF.check(e);
     state.entries.push(e); save();
     return e;
@@ -118,6 +122,8 @@
              ${e.temperature !== null ? `<span class="chip">${e.temperature} °C</span>` : ''}
              <span class="chip light">intensité : ${esc(e.severity.label)}</span>
              <span class="chip light">début : ${e.onset.date ? fmt(e.onset.date) : 'inconnu'}</span>
+             ${e.sensor ? `<span class="chip hr">♥ ${e.sensor.hr ?? '--'} bpm à ${hhmm(e.sensor.at)} · ${esc(e.sensor.device)}</span>` : ''}
+             ${e.toDetail ? '<span class="chip warn">à détailler</span>' : ''}
              ${e.redflags.triggered ? '<span class="chip red">alerte affichée</span>' : ''}</div></li>`;
     }).join('') : '<p class="hint">Aucune entrée pour l’instant.</p>';
   }
@@ -141,6 +147,9 @@
       <p class="hint">${esc(p.alias)} · ${esc(state.plan.protocol)} · cycles : ${state.plan.cycles.map(c => fmt(c.start)).join(', ')}<br>
       Généré à partir de <b>${s.generatedFrom}</b> entrées <b>confirmées par le patient</b>. Aucune interprétation : chaque ligne renvoie à la note d’origine.</p>
       ${s.alerts.length ? `<h3>Alertes affichées au patient</h3><ul class="alerts">${s.alerts.map(a => `<li>${fmt(a.date)} — ${esc(a.reason)} <small>[${a.rule}]</small> ${src(a.entryId)}</li>`).join('')}</ul>` : ''}
+      ${s.marks.length ? `<h3>Signalements au bracelet (fréquence cardiaque au moment du signalement — contexte, non interprété)</h3>
+        <table><tr><th>Moment</th><th>FC (médiane 30 s)</th><th>Capteur</th><th>Ce que le patient a décrit</th></tr>
+        ${s.marks.map(m => `<tr><td>${fmt(m.date)} ${hhmm(m.at)}${m.cycle ? ' (' + m.cycle.label + ')' : ''}</td><td>${m.hr ?? '—'} bpm</td><td>${esc(m.device)}${m.simulated ? ' <span class="tag sim">simulé</span>' : ''}</td><td>${m.symptoms.length ? m.symptoms.map(esc).join(', ') : '<span class="missing">à détailler</span>'} ${src(m.entryId)}</td></tr>`).join('')}</table>` : ''}
       <h3>Symptômes rapportés</h3>
       ${s.symptoms.length ? `<table><tr><th>Symptôme</th><th>Début</th><th>Évolution (intensité rapportée)</th><th>Tendance</th></tr>
         ${s.symptoms.map(g => `<tr><td><b>${esc(g.label)}</b></td>
@@ -197,6 +206,70 @@
     r.onend = () => { $('#mic').textContent = '🎤 Dicter'; };
     r.start();
   });
+
+  // ---------- live wearable (Fitbit Air "Share heart rate" = standard BLE HR service) ----------
+  const S = window.OTSensor;
+  const buf = S.createBuffer(5 * 60 * 1000);
+  let live = null; // { source, device }
+  let pendingMark = null;
+
+  const sensor = S.createSensor(r => {
+    buf.push(r.t, r.bpm);
+    live = { source: r.source, device: r.device };
+    $('#sBpm').textContent = r.bpm;
+    drawChart();
+  }, st => {
+    const el = $('#sStatus');
+    if (st.state === 'live') { el.textContent = (st.source === 'sim' ? 'simulé' : 'en direct') + ' · ' + st.name; el.className = 'tag ' + (st.source === 'sim' ? 'sim' : 'ok'); }
+    else if (st.state === 'connecting') { el.textContent = 'connexion…'; el.className = 'tag part'; }
+    else { el.textContent = 'déconnecté'; el.className = 'tag'; live = null; }
+  });
+
+  $('#sConnect').addEventListener('click', async () => {
+    try { await sensor.connectBluetooth(); }
+    catch (e) { if (e.name !== 'NotFoundError') alert('Connexion impossible : ' + e.message); }
+  });
+  $('#sSim').addEventListener('click', () => sensor.startSimulation());
+  $('#sStop').addEventListener('click', () => sensor.stop());
+
+  function drawChart() {
+    const c = $('#sChart'), g = c.getContext('2d'), pts = buf.points();
+    const W = c.width, H = c.height;
+    g.clearRect(0, 0, W, H);
+    if (pts.length < 2) return;
+    const t1 = pts[pts.length - 1].t, t0 = t1 - 5 * 60 * 1000;
+    const lo = 40, hi = 160;
+    g.strokeStyle = '#e3e6eb'; g.lineWidth = 1;
+    [60, 100, 140].forEach(v => { const y = H - (v - lo) / (hi - lo) * H; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); g.fillStyle = '#9aa3b0'; g.font = '10px sans-serif'; g.fillText(v, 2, y - 2); });
+    g.strokeStyle = live && live.source === 'sim' ? '#2f4aa0' : '#b42318'; g.lineWidth = 2; g.beginPath();
+    pts.forEach((p, i) => { const x = (p.t - t0) / (t1 - t0) * W, y = H - (p.bpm - lo) / (hi - lo) * H; i ? g.lineTo(x, y) : g.moveTo(x, y); });
+    g.stroke();
+    if (pendingMark && pendingMark.at >= t0) { const x = (pendingMark.at - t0) / (t1 - t0) * W; g.strokeStyle = '#0f6e6e'; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); g.setLineDash([]); }
+  }
+
+  $('#markNow').addEventListener('click', () => {
+    const now = Date.now();
+    pendingMark = {
+      at: now,
+      hr: live ? buf.median(now, 30000) : null,
+      device: live ? live.device : 'aucun capteur connecté',
+      simulated: !!(live && live.source === 'sim')
+    };
+    $('#noteDate').value = X.isoDay(new Date(now));
+    $('#markBox').innerHTML = `<div class="mark">● Signalé à <b>${hhmm(now)}</b> · FC <b>${pendingMark.hr ?? '—'}</b> bpm (${esc(pendingMark.device)}).
+      Décrivez-le ci-dessous puis « Analyser » — ou <button id="saveMark" class="ghost small">enregistrer à détailler plus tard</button> <button id="dropMark" class="ghost small">annuler</button></div>`;
+    $('#markBox').classList.remove('hidden');
+    $('#saveMark').addEventListener('click', () => {
+      addEntry({ entryDate: X.isoDay(new Date(now)), text: '(signalement au bracelet, sans détail)', source: 'bracelet', symptoms: [], onset: { date: X.isoDay(new Date(now)), how: 'marqué au bracelet' }, severity: { level: null, label: 'Non précisée' }, temperature: null, medications: [], sensor: pendingMark, toDetail: true });
+      clearMark(); render();
+    });
+    $('#dropMark').addEventListener('click', clearMark);
+    $('#note').focus();
+    drawChart();
+  });
+
+  function clearMark() { pendingMark = null; $('#markBox').classList.add('hidden'); $('#markBox').innerHTML = ''; }
+  function hhmm(t) { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
 
   function render() { renderJournal(); renderSummary(); renderPlan(); }
   render();

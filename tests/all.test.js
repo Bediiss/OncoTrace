@@ -115,3 +115,42 @@ test('summary keeps source ids, earliest onset, trend and gaps', () => {
   const neuro = s.symptoms.find(g => g.id === 'neuropathy');
   assert.equal(neuro.onsetKnown, false);
 });
+
+// ---------- wearable: Bluetooth Heart Rate Measurement (0x2A37) ----------
+const S = require('../js/sensor.js');
+const dv = bytes => new DataView(Uint8Array.from(bytes).buffer);
+
+test('BLE HR: 8-bit value', () => {
+  assert.equal(S.parseHeartRate(dv([0x00, 72])).bpm, 72);
+});
+
+test('BLE HR: 16-bit value with contact and RR intervals', () => {
+  // flags: 16-bit (0x01) | contact detected (0x02) | contact supported (0x04) | RR present (0x10)
+  const r = S.parseHeartRate(dv([0x17, 0x2c, 0x01, 0x00, 0x04]));
+  assert.equal(r.bpm, 300);
+  assert.equal(r.contact, true);
+  assert.deepEqual(r.rr, [1000]);
+});
+
+test('BLE HR: energy field is skipped before RR', () => {
+  const r = S.parseHeartRate(dv([0x18, 80, 0x10, 0x00, 0x00, 0x02]));
+  assert.equal(r.bpm, 80);
+  assert.deepEqual(r.rr, [500]);
+});
+
+test('buffer median smooths a spike and drops old points', () => {
+  const b = S.createBuffer(60000);
+  [70, 71, 140, 72, 70].forEach((v, i) => b.push(1000 * i, v));
+  assert.equal(b.median(4000, 30000), 71);
+  b.push(100000, 90);
+  assert.equal(b.points().length, 1);
+});
+
+test('wearable mark without symptom becomes a "to detail" gap, never an alert', () => {
+  const e = { id: 'E9', entryDate: '2026-11-25', text: '(signalement)', symptoms: [], onset: { date: '2026-11-25' }, severity: { level: null }, temperature: null, medications: [], toDetail: true, sensor: { at: 0, hr: 135, device: 'Fitbit Air' } };
+  e.redflags = RF.check(e);
+  assert.equal(e.redflags.triggered, false);
+  const s = TL.summarize(plan, [e]);
+  assert.equal(s.marks[0].hr, 135);
+  assert.ok(s.gaps.some(g => g.entryId === 'E9' && /détailler/.test(g.what)));
+});
