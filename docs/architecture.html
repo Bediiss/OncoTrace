@@ -117,6 +117,12 @@ Résumé médecin             → alertes affichées · symptômes · médicamen
 <h3>3.3 Extraction optionnelle par LLM</h3>
 <p>Si une clé API est saisie (réglages, <code>sessionStorage</code>), <code>llm.js</code> envoie la note et la <b>liste fermée</b> des identifiants de symptômes à Claude, avec consigne de ne rien interpréter et de mettre <code>null</code> pour ce qui n’est pas dit. La réponse JSON est <b>validée</b> : identifiant inconnu rejeté, température hors 34–43 °C rejetée, date future rejetée. En cas d’erreur, repli automatique sur l’extraction locale. La sortie reste une proposition soumise à la confirmation du patient, et les alertes restent calculées par les règles.</p>
 
+<h3>3.4 Bracelet bouton (BLE)</h3>
+<pre>Bouton → événement PRESS (12 octets, CRC-16) → file en flash du bracelet
+       → notification BLE → application : journal « à détailler » + Ack
+       → le bracelet ne supprime que les événements acquittés</pre>
+<p>L’appui est un fait horodaté, jamais une dose ni un diagnostic. Sans matériel, le simulateur utilise le même paquet et le même Ack. Détails : <code>firmware/README.md</code>.</p>
+
 <h2 class="pb">4. Organisation du code</h2>
 <pre>OncoTrace/
 ├── index.html            Interface : onglets Patient · Médecin · Plan (soignant) · Limites
@@ -126,9 +132,11 @@ Résumé médecin             → alertes affichées · symptômes · médicamen
 │   ├── llm.js            Option : extraction Claude, validée contre la liste fermée
 │   ├── redflags.js       Règles d’alerte versionnées et sourcées (déterministes)
 │   ├── timeline.js       cycleDay() « C#J# » · summarize() résumé sourcé
+│   ├── band.js           Bracelet bouton : paquet 12 octets, CRC, Ack, Web Bluetooth, simulateur
 │   ├── demo.js           Cas fictif « Hédi » (aucune donnée réelle)
 │   └── app.js            Interface, confirmation, journal (localStorage), résumé, dictée
-├── tests/all.test.js     14 tests (node --test), aucune dépendance
+├── firmware/             Firmware XIAO nRF52840 (Arduino) + câblage et protocole
+├── tests/all.test.js     27 tests (node --test), aucune dépendance
 ├── docs/architecture.*   Ce document
 └── README.md             Démarrage, statut des fonctions, références</pre>
 
@@ -165,13 +173,14 @@ Résumé médecin             → alertes affichées · symptômes · médicamen
 <h2>6. Tests et statut des fonctions</h2>
 <div class="two">
 <div>
-<p><code>node --test tests/all.test.js</code> — <b>14 / 14 réussis</b>. Couverture :</p>
+<p><code>node --test tests/all.test.js</code> — <b>27 / 27 réussis</b>. Couverture :</p>
 <ul>
   <li>Extraction darija latine, français, arabe ; température « 38,4 » ; heure de prise.</li>
   <li><b>Cas incomplet</b> : « fourmillements dans les doigts » → date et intensité signalées manquantes, jamais inventées.</li>
   <li><b>Cas sensible</b> : fièvre sans mesure → alerte quand même.</li>
   <li>Seuil 37,5 °C n’alerte pas ; aucun texte ne contient « normal ».</li>
   <li>Jours de cycle (J1, avant le 1er cycle, date absente) ; résumé : sources, début le plus ancien, tendance, lacunes.</li>
+  <li>Bracelet bouton : paquet 12 octets, CRC-16, Ack/doublons, simulateur, appuis bruts dans le résumé.</li>
 </ul>
 </div>
 <div>
@@ -181,6 +190,7 @@ Résumé médecin             → alertes affichées · symptômes · médicamen
   <tr><td>Confirmation patient</td><td><span class="tag ok">réalisé</span></td></tr>
   <tr><td>Règles d’alerte</td><td><span class="tag ok">réalisé</span></td></tr>
   <tr><td>Cycle + résumé sourcé</td><td><span class="tag ok">réalisé</span></td></tr>
+  <tr><td>Bracelet bouton BLE</td><td><span class="tag ok">réalisé</span> · <span class="tag sim">simulé</span> sans matériel</td></tr>
   <tr><td>Extraction LLM</td><td><span class="tag part">optionnel, non évalué</span></td></tr>
   <tr><td>Dictée darija</td><td><span class="tag part">partiel</span></td></tr>
   <tr><td>Plan saisi par l’équipe</td><td><span class="tag sim">simulé</span></td></tr>

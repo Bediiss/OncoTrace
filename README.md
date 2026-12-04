@@ -24,6 +24,32 @@ Le Fitbit Air diffuse sa fréquence cardiaque via le **service Bluetooth LE stan
 - Lancer : `python -m http.server 8765` dans le dossier, puis ouvrir `http://localhost:8765` dans Chrome → « Connecter le bracelet ».
 - Code : `js/sensor.js` (décodage 0x2A37 testé : 8/16 bits, contact, énergie, intervalles RR).
 
+## Bracelet OncoTrace · bouton (MVP matériel + simulateur)
+
+Le bracelet est un **bouton horodaté**, pas un capteur médical. Un appui crée un
+événement `PRESS`, le met en file dans la mémoire flash du bracelet, puis le
+notifie à l’application. L’application le stocke et renvoie un **acquittement** ;
+le bracelet ne supprime que ce qui a été acquitté. Il ne dit jamais qu’une dose
+a été prise.
+
+- **Démo sans matériel** : ouvrir `http://localhost:8765` (voir plus bas), puis
+  **Simuler un appui** dans la carte « Bracelet OncoTrace · bouton ». L’appui
+  apparaît dans le journal comme « à détailler » et dans le résumé médecin.
+- **Avec le matériel** : firmware Seeed XIAO nRF52840 dans
+  `firmware/oncotrace_band/`, câblage et flash dans `firmware/README.md`.
+- **BLE** : service GATT custom (UUID `4f4e434f-…`), paquet de 12 octets, Ack,
+  synchronisation de l’heure, statut. Détails dans `firmware/README.md` et
+  `js/band.js`.
+- **Sécurité** : par défaut, seules les écritures (heure, Ack) d’une liaison
+  appairée sont acceptées. Le bracelet ne stocke ni nom ni donnée clinique.
+- **Limites** : la boîte à pilules, le planning et la mesure de batterie ne sont
+  pas implémentés dans ce MVP. Le sommeil profond et l’autonomie ne sont pas
+  mesurés. Validation clinique : non réalisée.
+
+Fichiers : `js/band.js` (protocole + Web Bluetooth + simulateur),
+`firmware/oncotrace_band/oncotrace_band.ino` (firmware), `tests/all.test.js`
+(paquet, CRC, Ack, doublons, résumé).
+
 ## Le problème (Annexe A)
 
 > Le patient sous chimiothérapie ou radiothérapie a besoin de retrouver quand ses symptômes sont apparus, comment ils ont évolué et quels médicaments il a pris, parce que son médecin a besoin d’un récit précis pour comprendre son évolution, mais aujourd’hui il se fie à sa mémoire et à des notes dispersées, sans lien avec ses dates de traitement.
@@ -77,8 +103,9 @@ Le suivi électronique des symptômes rapportés par le patient (PRO) pendant la
 | `js/redflags.js` | Règles d’alerte versionnées et sourcées. **Pas d’IA dans la décision d’alerte.** |
 | `js/timeline.js` | Rattachement au cycle (J1 = jour de séance), regroupement par symptôme, tendance, données manquantes. |
 | `js/app.js` | Interface : Patient / Médecin / Plan (soignant) / Limites. |
+| `js/band.js` | Protocole du bracelet bouton : paquet 12 octets, CRC, Ack, Web Bluetooth, simulateur. |
 | `js/demo.js` | Cas fictif. |
-| `tests/all.test.js` | 19 tests : extraction FR/darija/arabe, cas incomplet, cas sensible (fièvre sans mesure), règles, cycles, résumé. |
+| `tests/all.test.js` | 27 tests : extraction FR/darija/arabe, cas incomplet, cas sensible (fièvre sans mesure), règles, cycles, résumé, paquet/Ack du bracelet, simulateur. |
 
 ### Rôle de l’IA, et ses garde-fous
 - L’IA **structure** les mots du patient ; elle n’interprète pas, ne grade pas cliniquement, ne conseille pas.
@@ -112,6 +139,7 @@ Message affiché : « Contactez dès maintenant votre service d’oncologie. Si 
 | Rattachement au cycle / résumé médecin avec sources | ✅ réalisé, testé |
 | Plan saisi par l’équipe soignante | 🔵 simulé (pas d’intégration hospitalière) |
 | Fréquence cardiaque en direct (Fitbit Air, BLE standard) | ✅ réalisé — contexte uniquement, aucune alerte |
+| Bracelet bouton BLE (appui horodaté, file + Ack) | ✅ firmware + app + simulateur ; batterie non mesurée |
 | Dictée vocale | 🟡 partiel (Web Speech API du navigateur ; darija limitée) |
 | Validation clinique | ❌ non réalisée — seuils et lexique à valider par un oncologue |
 

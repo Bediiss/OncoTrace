@@ -1,7 +1,7 @@
 /* OncoTrace - UI. All data stays in the browser (localStorage). */
 (function () {
   'use strict';
-  const X = window.OTExtractor, RF = window.OTRedFlags, TL = window.OTTimeline;
+  const X = window.OTExtractor, RF = window.OTRedFlags, TL = window.OTTimeline, B = window.OTBand;
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = iso => iso ? iso.split('-').reverse().join('/') : '—';
@@ -11,8 +11,15 @@
   let proposal = null;
 
   function load() {
-    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.plan) return s; } catch (e) { /* ignore */ }
-    return { plan: JSON.parse(JSON.stringify(window.OTDemo.plan)), entries: [], seq: 0 };
+    try {
+      const s = JSON.parse(localStorage.getItem(KEY));
+      if (s && s.plan) {
+        if (!s.band) s.band = { lastAck: 0, deviceId: null, acks: {} };
+        if (!s.band.acks) s.band.acks = {};
+        return s;
+      }
+    } catch (e) { /* ignore */ }
+    return { plan: JSON.parse(JSON.stringify(window.OTDemo.plan)), entries: [], seq: 0, band: { lastAck: 0, deviceId: null, acks: {} } };
   }
   function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
 
@@ -102,7 +109,9 @@
   function addEntry(p) {
     state.seq += 1;
     const e = { id: 'E' + state.seq, entryDate: p.entryDate, text: p.text, source: p.source, symptoms: p.symptoms, onset: p.onset, severity: p.severity, temperature: p.temperature, medications: p.medications, confirmedByPatient: true };
+    if (p.at) e.at = p.at;
     if (p.sensor) e.sensor = p.sensor;
+    if (p.band) e.band = p.band;
     if (p.toDetail) e.toDetail = true;
     e.redflags = RF.check(e);
     state.entries.push(e); save();
@@ -115,7 +124,7 @@
     $('#journal').innerHTML = list.length ? list.map(e => {
       const c = TL.cycleDay(state.plan, e.entryDate);
       return `<li class="${e.redflags.triggered ? 'flag' : ''}">
-        <div class="row between"><b>${fmt(e.entryDate)} ${c ? `<span class="tag">${c.label}</span>` : ''}</b><small>#${e.id} · ${e.source}</small></div>
+        <div class="row between"><b>${fmt(e.entryDate)} ${c ? `<span class="tag">${c.label}</span>` : ''}</b><small>#${e.id} · ${e.source}${e.at ? ' · ' + hhmmss(e.at) : ''}</small></div>
         <div class="quote">« ${esc(e.text)} »</div>
         <div>${e.symptoms.map(s => `<span class="chip">${esc(s.label)}</span>`).join('')}
              ${e.medications.map(m => `<span class="chip med">💊 ${esc(m.name)}${m.time ? ' ' + esc(m.time) : ''}</span>`).join('')}
@@ -123,18 +132,29 @@
              <span class="chip light">intensité : ${esc(e.severity.label)}</span>
              <span class="chip light">début : ${e.onset.date ? fmt(e.onset.date) : 'inconnu'}</span>
              ${e.sensor ? `<span class="chip hr">♥ ${e.sensor.hr ?? '--'} bpm à ${hhmm(e.sensor.at)} · ${esc(e.sensor.device)}</span>` : ''}
+             ${e.band ? `<span class="chip band">⌚ ${esc(e.band.typeLabel || 'appui')} · n°${e.band.seq}${e.band.unsync ? ' · heure à resynchroniser' : ''}</span>` : ''}
              ${e.toDetail ? '<span class="chip warn">à détailler</span>' : ''}
              ${e.redflags.triggered ? '<span class="chip red">alerte affichée</span>' : ''}</div></li>`;
     }).join('') : '<p class="hint">Aucune entrée pour l’instant.</p>';
   }
 
   $('#loadDemo').addEventListener('click', () => {
-    state = { plan: JSON.parse(JSON.stringify(window.OTDemo.plan)), entries: [], seq: 0 };
+    const band = state.band;
+    state = { plan: JSON.parse(JSON.stringify(window.OTDemo.plan)), entries: [], seq: 0, band: band || { lastAck: 0 } };
     window.OTDemo.notes.forEach(n => addEntry(X.extract(n.text, n.date)));
+    bandLast = null;
     $('#noteDate').value = '2026-11-30';
     render();
   });
-  $('#reset').addEventListener('click', () => { if (confirm('Effacer toutes les entrées ?')) { state.entries = []; state.seq = 0; save(); render(); } });
+  $('#reset').addEventListener('click', () => {
+    if (confirm('Effacer toutes les entrées ?')) {
+      state.entries = [];
+      state.seq = 0;
+      bandLast = null;
+      save();
+      render();
+    }
+  });
 
   // ---------- doctor summary ----------
   function src(id) { return `<a href="#" class="src" data-id="${id}">#${id}</a>`; }
@@ -150,6 +170,9 @@
       ${s.marks.length ? `<h3>Signalements au bracelet (fréquence cardiaque au moment du signalement — contexte, non interprété)</h3>
         <table><tr><th>Moment</th><th>FC (médiane 30 s)</th><th>Capteur</th><th>Ce que le patient a décrit</th></tr>
         ${s.marks.map(m => `<tr><td>${fmt(m.date)} ${hhmm(m.at)}${m.cycle ? ' (' + m.cycle.label + ')' : ''}</td><td>${m.hr ?? '—'} bpm</td><td>${esc(m.device)}${m.simulated ? ' <span class="tag sim">simulé</span>' : ''}</td><td>${m.symptoms.length ? m.symptoms.map(esc).join(', ') : '<span class="missing">à détailler</span>'} ${src(m.entryId)}</td></tr>`).join('')}</table>` : ''}
+      ${s.band.length ? `<h3>Appuis sur le bracelet (faits bruts, sans interprétation)</h3>
+        <table><tr><th>Moment</th><th>Appareil</th><th>N°</th><th>Horodatage</th><th>Source</th></tr>
+        ${s.band.map(b => `<tr><td>${fmt(b.date)} ${b.at ? hhmmss(b.at) : '—'}${b.cycle ? ' (' + b.cycle.label + ')' : ''}</td><td>${esc(b.device)}</td><td>${b.seq}</td><td>${b.unsync ? '<span class="missing">à resynchroniser</span>' : 'synchronisé'}</td><td>${src(b.entryId)}</td></tr>`).join('')}</table>` : ''}
       <h3>Symptômes rapportés</h3>
       ${s.symptoms.length ? `<table><tr><th>Symptôme</th><th>Début</th><th>Évolution (intensité rapportée)</th><th>Tendance</th></tr>
         ${s.symptoms.map(g => `<tr><td><b>${esc(g.label)}</b></td>
@@ -270,7 +293,193 @@
 
   function clearMark() { pendingMark = null; $('#markBox').classList.add('hidden'); $('#markBox').innerHTML = ''; }
   function hhmm(t) { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+  function hhmmss(t) { const d = new Date(t); return hhmm(t) + ':' + String(d.getSeconds()).padStart(2, '0'); }
 
-  function render() { renderJournal(); renderSummary(); renderPlan(); }
+  // ---------- OncoTrace button band (custom BLE service) ----------
+  let bandLink = null;
+  let bandMode = null;
+  let bandLast = null;
+  let bandReceiver = B.createReceiver({ lastAck: (state.band && state.band.lastAck) || 0 });
+
+  function bandState() {
+    if (!state.band) state.band = { lastAck: 0, deviceId: null, acks: {} };
+    if (!state.band.acks) state.band.acks = {};
+    return state.band;
+  }
+
+  function saveBandAck() {
+    const s = bandState();
+    s.lastAck = bandReceiver.ack;
+    if (s.deviceId) s.acks[s.deviceId] = bandReceiver.ack;
+    save();
+  }
+
+  function sendBandAck(seq) {
+    if (!bandLink || !seq) return;
+    try {
+      const p = bandLink.ack(seq);
+      if (p && typeof p.catch === 'function') p.catch(e => console.warn('Ack bracelet :', e.message));
+    } catch (e) { console.warn('Ack bracelet :', e.message); }
+  }
+
+  function setBandStatus(st) {
+    const tag = $('#bStatus');
+    const meta = $('#bMeta');
+
+    if (st.state === 'connected') {
+      tag.textContent = st.simulated ? 'simulé' : 'connecté';
+      tag.className = 'tag ' + (st.simulated ? 'sim' : 'ok');
+      const bits = [st.name || 'OncoTrace Band'];
+      if (st.battery != null) bits.push('batterie ' + st.battery + ' %');
+      if (st.queueDepth != null) bits.push(st.queueDepth + ' en attente');
+      bits.push(st.synced ? 'heure synchronisée' : 'heure non synchronisée');
+      if (st.lowBatt) bits.push('batterie faible');
+      meta.textContent = bits.join(' · ');
+    } else if (st.state === 'connecting') {
+      tag.textContent = 'connexion…';
+      tag.className = 'tag part';
+      meta.textContent = st.name || 'Recherche du bracelet…';
+    } else {
+      tag.textContent = 'déconnecté';
+      tag.className = 'tag';
+      meta.textContent = 'Aucun bracelet connecté. Le simulateur utilise le même protocole.';
+    }
+
+    if (st.id) {
+      const s = bandState();
+      if (s.deviceId !== st.id) {
+        s.deviceId = st.id;
+        bandReceiver.reset(s.acks[st.id] || 0);
+        bandLast = null;
+        save();
+      }
+
+      // The band keeps unacknowledged events in flash. If the app storage was
+      // cleared, the missing sequence numbers were acknowledged earlier and no
+      // longer exist on the band: resume from the oldest event still queued
+      // instead of waiting forever for a gap that cannot be filled.
+      if (st.state === 'connected' && st.lastSeq != null && st.queueDepth != null) {
+        if (st.lastSeq < bandReceiver.ack) {
+          // Flash was erased / board reflashed: sequence numbers restarted.
+          bandReceiver.reset(0);
+          saveBandAck();
+        } else {
+          const baseline = Math.max(0, st.lastSeq - st.queueDepth);
+          if (baseline > bandReceiver.ack) {
+            bandReceiver.reset(baseline);
+            saveBandAck();
+          }
+        }
+      }
+    }
+    renderBandLast();
+  }
+
+  function bandEventTime(ev) {
+    const now = Date.now();
+    const t = ev.t * 1000;
+    const plausible = !ev.unsync && t >= Date.UTC(2020, 0, 1) && t <= now + 86400000;
+    return { at: plausible ? t : now, unsync: ev.unsync || !plausible };
+  }
+
+  function handleBandEvent(ev) {
+    const before = bandReceiver.ack;
+    const result = bandReceiver.receive(ev);
+    const when = bandEventTime(ev);
+    const linkName = (bandLink && bandLink.name) || 'OncoTrace Band';
+
+    if (result.stored && ev.type === B.EVENTS.PRESS) {
+      bandLast = { at: when.at, seq: ev.seq, unsync: when.unsync, name: linkName };
+      addEntry({
+        entryDate: X.isoDay(new Date(when.at)),
+        at: when.at,
+        text: '(appui sur le bracelet, sans détail)',
+        source: 'bracelet',
+        symptoms: [],
+        onset: { date: X.isoDay(new Date(when.at)), how: 'appui sur le bracelet' },
+        severity: { level: null, label: 'Non précisée' },
+        temperature: null,
+        medications: [],
+        toDetail: true,
+        band: {
+          device: linkName,
+          seq: ev.seq,
+          type: ev.type,
+          typeLabel: ev.typeLabel,
+          t: ev.t,
+          unsync: when.unsync,
+          replayed: ev.replayed,
+          lowBatt: ev.lowBatt
+        }
+      });
+      render();
+    }
+
+    if (result.ack > 0) {
+      sendBandAck(result.ack);
+      if (result.ack > before) saveBandAck();
+    }
+    renderBandLast();
+  }
+
+  function renderBandLast() {
+    const last = bandLast || (() => {
+      const entries = state.entries.filter(e => e.band).sort((a, b) => (b.at || 0) - (a.at || 0));
+      return entries[0] ? { at: entries[0].at, seq: entries[0].band.seq, unsync: entries[0].band.unsync, name: entries[0].band.device } : null;
+    })();
+    const value = $('#bLast');
+    const detail = $('#bDetail');
+    if (!last) {
+      value.textContent = '—';
+      detail.textContent = 'Aucun appui reçu pour l’instant.';
+      return;
+    }
+    value.textContent = hhmmss(last.at);
+    detail.textContent = `appui n°${last.seq} · ${last.unsync ? 'heure à resynchroniser' : 'horodaté par le bracelet'} · ${last.name}`;
+  }
+
+  async function connectBand() {
+    if (!B) return;
+    if (bandLink) { try { bandLink.disconnect(); } catch (e) { /* ignore */ } }
+    bandMode = 'ble';
+    bandLink = B.createLink({ onEvent: handleBandEvent, onStatus: setBandStatus, onError: e => console.warn('Bracelet :', e.message) });
+    try {
+      await bandLink.connect();
+    } catch (e) {
+      bandLink = null;
+      bandMode = null;
+      setBandStatus({ state: 'disconnected' });
+      if (e.name !== 'NotFoundError') alert('Connexion bracelet impossible : ' + e.message);
+    }
+  }
+
+  function simulateBandPress() {
+    if (!B) return;
+    if (bandMode !== 'sim' || !bandLink) {
+      if (bandLink) { try { bandLink.disconnect(); } catch (e) { /* ignore */ } }
+      bandMode = 'sim';
+      const startSeq = (bandState().acks['sim-band'] || 0) + 1;
+      bandLink = B.createSimulator({ onEvent: handleBandEvent, onStatus: setBandStatus, startSeq });
+      bandLink.connect();
+    }
+    bandLink.press();
+  }
+
+  function stopBand() {
+    if (bandLink) { try { bandLink.disconnect(); } catch (e) { /* ignore */ } }
+    bandLink = null;
+    bandMode = null;
+    setBandStatus({ state: 'disconnected' });
+  }
+
+  $('#bConnect').addEventListener('click', connectBand);
+  $('#bSim').addEventListener('click', simulateBandPress);
+  $('#bStop').addEventListener('click', stopBand);
+  if (!navigator.bluetooth) {
+    $('#bConnect').disabled = true;
+    $('#bConnect').title = 'Web Bluetooth indisponible : utilisez Chrome/Edge sur localhost ou https';
+  }
+
+  function render() { renderJournal(); renderSummary(); renderPlan(); renderBandLast(); }
   render();
 })();

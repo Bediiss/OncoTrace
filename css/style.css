@@ -54,4 +54,7 @@ th { color:var(--muted); font-weight:600; font-size:13px; }
 .sensor .bpm small { font-size:13px; color:var(--muted); margin-left:4px; font-weight:400; }
 .sensor canvas { flex:1; width:100%; max-width:560px; height:90px; border:1px solid var(--line); border-radius:8px; background:#fcfcfd; }
 .mark { margin-top:10px; padding:10px 12px; border-radius:8px; background:var(--accent-2); color:var(--accent); }
-.chip.hr { background:#fdecea; color:#b42318; } .chip.warn { background:#fff3d6; color:#9a5b00; }
+.chip.hr { background:#fdecea; color:#b42318; } .chip.warn { background:#fff3d6; color:#9a5b00; } .chip.band { background:#eef1fb; color:#2f4aa0; }
+.band .bpm { color:var(--accent); font-size:32px; }
+.band-info { flex:1; min-width:220px; }
+.band-info .hint { margin:2px 0; }

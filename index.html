@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>OncoTrace — prototype</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -21,6 +22,27 @@
   <main>
     <!-- PATIENT -->
     <section id="tab-patient" class="panel active">
+      <div class="card sensor band">
+        <div class="row between">
+          <h2>Bracelet OncoTrace · bouton</h2>
+          <span id="bStatus" class="tag">déconnecté</span>
+        </div>
+        <p class="hint">Appuyez sur le bouton du bracelet : un appui horodaté est mis en file sur l’appareil, puis envoyé à l’application. Le protocole acquitte chaque événement stocké. Sans matériel, « Simuler un appui » utilise le même protocole.</p>
+        <div class="live">
+          <div class="bpm"><span id="bLast">—</span><small>dernier appui</small></div>
+          <div class="band-info">
+            <div id="bMeta" class="hint">Aucun bracelet connecté.</div>
+            <div id="bDetail" class="hint">Aucun appui reçu pour l’instant.</div>
+          </div>
+        </div>
+        <div class="row">
+          <button id="bConnect" class="ghost">🔗 Connecter le bracelet</button>
+          <button id="bSim" class="ghost">Simuler un appui</button>
+          <button id="bStop" class="ghost">Déconnecter</button>
+        </div>
+        <p class="hint">Web Bluetooth (Chrome/Edge, <b>localhost</b> ou https). Un appui est enregistré comme « à détailler » ; il ne prouve jamais qu’une dose a été prise.</p>
+      </div>
+
       <div class="card sensor">
         <div class="row between">
           <h2>Bracelet (Fitbit Air · partage de fréquence cardiaque)</h2>
@@ -100,6 +122,7 @@
           <tr><td>Données manquantes signalées (jamais inventées)</td><td><span class="tag ok">réalisé</span></td><td>tests + cas « fourmillements »</td></tr>
           <tr><td>Plan saisi par l’équipe soignante</td><td><span class="tag sim">simulé</span></td><td>pas de connexion hospitalière</td></tr>
           <tr><td>Fréquence cardiaque en direct (Fitbit Air, Bluetooth standard) jointe au signalement</td><td><span class="tag ok">réalisé</span> · contexte uniquement</td><td>tests/all.test.js (décodage 0x2A37) · démo live</td></tr>
+          <tr><td>Bracelet bouton BLE (appui horodaté, file locale, acquittement)</td><td><span class="tag ok">réalisé</span> · <span class="tag sim">simulé</span> sans matériel</td><td>firmware/oncotrace_band · js/band.js · tests</td></tr>
           <tr><td>Dictée en darija</td><td><span class="tag part">partiel</span></td><td>dépend du navigateur (ar-TN)</td></tr>
           <tr><td>Validation clinique</td><td><span class="tag no">non réalisé</span></td><td>à faire avec un oncologue</td></tr>
         </table>
@@ -121,6 +144,7 @@
   <script src="js/llm.js"></script>
   <script src="js/demo.js"></script>
   <script src="js/sensor.js"></script>
+  <script src="js/band.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
