@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>OncoTrace — Architecture, flux et organisation du code</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 16mm 15mm; }
+  * { box-sizing: border-box; }
+  body { font: 10.5pt/1.45 "Segoe UI", system-ui, sans-serif; color: #1d2330; margin: 0; }
+  h1 { font-size: 22pt; margin: 0; color: #0f6e6e; }
+  h2 { font-size: 13.5pt; color: #0f6e6e; border-bottom: 2px solid #e7f3f3; padding-bottom: 3px; margin: 18px 0 8px; break-after: avoid; }
+  h3 { font-size: 11pt; margin: 12px 0 4px; break-after: avoid; }
+  p { margin: 4px 0 8px; }
+  .sub { color: #5d6675; font-size: 10.5pt; margin-top: 2px; }
+  .meta { display: flex; gap: 18px; flex-wrap: wrap; font-size: 9.5pt; color: #5d6675; margin: 10px 0 6px; }
+  .meta b { color: #1d2330; }
+  .motto { background: #e7f3f3; border-left: 4px solid #0f6e6e; padding: 8px 12px; font-weight: 600; margin: 10px 0; }
+  .warn { background: #fff8e6; border: 1px solid #f3e2b8; color: #7a4a00; padding: 6px 10px; border-radius: 6px; font-size: 9.5pt; }
+  table { width: 100%; border-collapse: collapse; font-size: 9.3pt; margin: 6px 0 10px; break-inside: avoid; }
+  th, td { border: 1px solid #e3e6eb; padding: 5px 7px; text-align: left; vertical-align: top; }
+  th { background: #f4f6f8; font-weight: 600; }
+  code { font-family: Consolas, monospace; font-size: 9pt; background: #f1f2f4; padding: 0 3px; border-radius: 3px; }
+  pre { font-family: Consolas, monospace; font-size: 8.8pt; background: #f6f7f9; border: 1px solid #e3e6eb; padding: 8px 10px; border-radius: 6px; line-height: 1.35; break-inside: avoid; margin: 6px 0; }
+  .fig { break-inside: avoid; margin: 6px 0 4px; text-align: center; }
+  .cap { font-size: 9pt; color: #5d6675; text-align: center; margin-bottom: 8px; }
+  .tag { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 8.5pt; font-weight: 600; }
+  .ok { background: #e6f4ea; color: #1e6b34; } .part { background: #fff3d6; color: #9a5b00; } .sim { background: #eef1fb; color: #2f4aa0; } .no { background: #fdecea; color: #b42318; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  ul { margin: 4px 0 8px; padding-left: 18px; } li { margin: 2px 0; }
+  .pb { break-before: page; }
+  .foot { font-size: 8.5pt; color: #5d6675; border-top: 1px solid #e3e6eb; margin-top: 14px; padding-top: 6px; }
+</style>
+</head>
+<body>
+
+<h1>OncoTrace</h1>
+<div class="sub">Architecture, flux et organisation du code — Hack’n’Heal 2026 · Track 01 Cancérologie · Axe B (parcours thérapeutique et effets indésirables)</div>
+<div class="meta">
+  <span><b>Dépôt :</b> github.com/Bediiss/OncoTrace</span>
+  <span><b>Version :</b> prototype 0.1 · règles d’alerte v0.1.0-proto</span>
+  <span><b>Données :</b> fictives uniquement</span>
+</div>
+<div class="motto">Le patient raconte, l’IA structure, le patient confirme, le médecin décide.</div>
+
+<h2>1. Objectif et périmètre</h2>
+<p><b>Problème.</b> Le patient sous chimiothérapie ou radiothérapie, à domicile entre deux séances, oublie quand un symptôme a commencé, comment il a évolué et quel médicament il a pris. En consultation, il résume de mémoire plusieurs jours ; ses notes ne sont ni datées ni reliées à ses dates de traitement.</p>
+<p><b>Réponse.</b> OncoTrace permet de saisir en langage courant (français, darija, arabe) un symptôme ou une prise de médicament. Le système propose une entrée structurée que le patient confirme, la rattache au jour de cycle prescrit (ex. <code>C2 J3</code>) et produit pour le médecin un résumé chronologique où <b>chaque ligne renvoie à la note d’origine</b>.</p>
+<table>
+  <tr><th style="width:30%">Dans le périmètre</th><th>Hors périmètre (jamais réalisé par le système)</th></tr>
+  <tr><td>Journal des symptômes et médicaments déclarés ; rattachement au cycle ; alertes par règles vers le service / SAMU 190 ; résumé de consultation sourcé ; signalement des données manquantes.</td>
+      <td>Diagnostic, triage, grading clinique, prescription, conseil de dose, modification du protocole, réassurance (« c’est normal »). Le plan de traitement est saisi par l’équipe soignante, pas par le patient ni par l’IA.</td></tr>
+</table>
+
+<h2>2. Architecture générale</h2>
+<div class="fig">
+<svg width="660" height="330" viewBox="0 0 660 330" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, sans-serif" font-size="11">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5d6675"/></marker></defs>
+  <!-- actors -->
+  <rect x="10" y="20" width="130" height="46" rx="8" fill="#e7f3f3" stroke="#0f6e6e"/><text x="75" y="40" text-anchor="middle" font-weight="600">Patient</text><text x="75" y="55" text-anchor="middle" fill="#5d6675">texte · dictée</text>
+  <rect x="520" y="20" width="130" height="46" rx="8" fill="#eef1fb" stroke="#2f4aa0"/><text x="585" y="40" text-anchor="middle" font-weight="600">Équipe soignante</text><text x="585" y="55" text-anchor="middle" fill="#5d6675">(simulé)</text>
+  <rect x="520" y="270" width="130" height="46" rx="8" fill="#eef1fb" stroke="#2f4aa0"/><text x="585" y="290" text-anchor="middle" font-weight="600">Médecin</text><text x="585" y="305" text-anchor="middle" fill="#5d6675">consultation</text>
+  <!-- browser boundary -->
+  <rect x="160" y="8" width="345" height="316" rx="10" fill="none" stroke="#9aa3b0" stroke-dasharray="5 4"/>
+  <text x="170" y="24" fill="#5d6675" font-size="10">Navigateur — application statique (HTML/CSS/JS, sans serveur)</text>
+  <!-- modules -->
+  <rect x="175" y="36" width="150" height="58" rx="7" fill="#fff" stroke="#0f6e6e"/><text x="250" y="56" text-anchor="middle" font-weight="600">extractor.js</text><text x="250" y="71" text-anchor="middle" fill="#5d6675">extraction locale</text><text x="250" y="85" text-anchor="middle" fill="#5d6675">lexique PRO-CTCAE</text>
+  <rect x="340" y="36" width="150" height="58" rx="7" fill="#fff" stroke="#9a5b00" stroke-dasharray="4 3"/><text x="415" y="56" text-anchor="middle" font-weight="600">llm.js (option)</text><text x="415" y="71" text-anchor="middle" fill="#5d6675">Claude, liste fermée</text><text x="415" y="85" text-anchor="middle" fill="#5d6675">si clé API fournie</text>
+  <rect x="175" y="112" width="315" height="40" rx="7" fill="#e7f3f3" stroke="#0f6e6e"/><text x="332" y="128" text-anchor="middle" font-weight="600">Confirmation par le patient (app.js)</text><text x="332" y="143" text-anchor="middle" fill="#5d6675">formulaire modifiable — rien n’est enregistré sans validation</text>
+  <rect x="175" y="170" width="150" height="46" rx="7" fill="#fdecea" stroke="#b42318"/><text x="250" y="190" text-anchor="middle" font-weight="600">redflags.js</text><text x="250" y="205" text-anchor="middle" fill="#5d6675">règles déterministes</text>
+  <rect x="340" y="170" width="150" height="46" rx="7" fill="#fff" stroke="#0f6e6e"/><text x="415" y="190" text-anchor="middle" font-weight="600">Journal</text><text x="415" y="205" text-anchor="middle" fill="#5d6675">localStorage</text>
+  <rect x="340" y="232" width="150" height="40" rx="7" fill="#fff" stroke="#0f6e6e"/><text x="415" y="250" text-anchor="middle" font-weight="600">timeline.js</text><text x="415" y="264" text-anchor="middle" fill="#5d6675">C#J# · résumé · sources</text>
+  <rect x="175" y="232" width="150" height="40" rx="7" fill="#eef1fb" stroke="#2f4aa0"/><text x="250" y="250" text-anchor="middle" font-weight="600">Plan prescrit</text><text x="250" y="264" text-anchor="middle" fill="#5d6675">cycles · contact service</text>
+  <rect x="175" y="284" width="315" height="32" rx="7" fill="#fff" stroke="#0f6e6e"/><text x="332" y="304" text-anchor="middle" font-weight="600">Résumé médecin (imprimable) — chaque ligne → #E</text>
+  <!-- arrows -->
+  <line x1="140" y1="43" x2="173" y2="60" stroke="#5d6675" marker-end="url(#a)"/>
+  <line x1="250" y1="94" x2="250" y2="110" stroke="#5d6675" marker-end="url(#a)"/>
+  <line x1="415" y1="94" x2="415" y2="110" stroke="#9a5b00" stroke-dasharray="3 3" marker-end="url(#a)"/>
+  <line x1="250" y1="152" x2="250" y2="168" stroke="#5d6675" marker-end="url(#a)"/>
+  <line x1="415" y1="152" x2="415" y2="168" stroke="#5d6675" marker-end="url(#a)"/>
+  <line x1="325" y1="193" x2="338" y2="193" stroke="#5d6675" marker-end="url(#a)"/>
+  <line x1="415" y1="216" x2="415" y2="230" stroke="#5d6675" marker-end="url(#a)"/>
+  <line x1="325" y1="252" x2="338" y2="252" stroke="#5d6675" marker-end="url(#a)"/>
+  <line x1="415" y1="272" x2="415" y2="282" stroke="#5d6675" marker-end="url(#a)"/>
+  <path d="M520,50 C470,120 330,200 327,230" fill="none" stroke="#2f4aa0" marker-end="url(#a)"/>
+  <line x1="490" y1="300" x2="518" y2="295" stroke="#5d6675" marker-end="url(#a)"/>
+  <path d="M175,193 C120,193 100,130 100,68" fill="none" stroke="#b42318" marker-end="url(#a)"/>
+  <text x="58" y="140" fill="#b42318" font-size="10">alerte</text><text x="44" y="153" fill="#b42318" font-size="10">→ service /</text><text x="50" y="166" fill="#b42318" font-size="10">SAMU 190</text>
+</svg>
+</div>
+<div class="cap">Figure 1 — Composants. Pointillés : composant optionnel (LLM). L’alerte est décidée par des règles, jamais par l’IA.</div>
+
+<p><b>Choix techniques.</b> Application web statique, sans dépendance ni étape de build : ouverte dans un navigateur, hébergeable gratuitement, utilisable hors ligne en mode local. Chaque module est un fichier JavaScript autonome, chargé par le navigateur et réutilisé tel quel par les tests Node.js (même code testé et exécuté).</p>
+
+<h2>3. Flux de données</h2>
+<h3>3.1 Saisie d’une note par le patient</h3>
+<pre>1. Le patient écrit ou dicte : « 3andi skhana w nrajja3 barcha men el bera7 »
+2. Extraction → PROPOSITION (jamais enregistrée directement)
+     symptômes     : [Vomissements, Fièvre]       ← liste fermée PRO-CTCAE (16 termes)
+     début         : 2026-11-29 (« hier »)        ← null si non dit, jamais deviné
+     intensité     : Sévère (« barcha »)          ← ressenti du patient, pas un grade clinique
+     température   : null → manquante
+     médicaments   : []                           ← relevés seulement s’ils sont cités
+     manquant      : [« température mesurée »]
+3. Règles d’alerte (en direct) → RF-FEVER-UNMEASURED + RF-SEVERE-GI
+     → « Contactez dès maintenant votre service d’oncologie… SAMU (190) »
+4. Le patient corrige / complète le formulaire, puis CONFIRME
+5. Entrée #E7 enregistrée (texte d’origine + structure + résultat des règles)</pre>
+
+<h3>3.2 Rattachement au plan et résumé pour la consultation</h3>
+<pre>Plan (saisi par l’équipe) : cycles J1 = 09/11, 23/11, 07/12
+Entrée du 25/11            → C2 J3   (J1 = jour de la séance)
+Regroupement par symptôme  → premier début connu, points datés, tendance
+                             (en hausse / en baisse / stable / non évaluable)
+Résumé médecin             → alertes affichées · symptômes · médicaments déclarés
+                             · données manquantes ; chaque ligne porte #E (note d’origine)</pre>
+
+<h3>3.3 Extraction optionnelle par LLM</h3>
+<p>Si une clé API est saisie (réglages, <code>sessionStorage</code>), <code>llm.js</code> envoie la note et la <b>liste fermée</b> des identifiants de symptômes à Claude, avec consigne de ne rien interpréter et de mettre <code>null</code> pour ce qui n’est pas dit. La réponse JSON est <b>validée</b> : identifiant inconnu rejeté, température hors 34–43 °C rejetée, date future rejetée. En cas d’erreur, repli automatique sur l’extraction locale. La sortie reste une proposition soumise à la confirmation du patient, et les alertes restent calculées par les règles.</p>
+
+<h2 class="pb">4. Organisation du code</h2>
+<pre>OncoTrace/
+├── index.html            Interface : onglets Patient · Médecin · Plan (soignant) · Limites
+├── css/style.css         Styles écran + feuille d’impression du résumé
+├── js/
+│   ├── extractor.js      Texte libre → proposition structurée (FR / darija / arabe)
+│   ├── llm.js            Option : extraction Claude, validée contre la liste fermée
+│   ├── redflags.js       Règles d’alerte versionnées et sourcées (déterministes)
+│   ├── timeline.js       cycleDay() « C#J# » · summarize() résumé sourcé
+│   ├── demo.js           Cas fictif « Hédi » (aucune donnée réelle)
+│   └── app.js            Interface, confirmation, journal (localStorage), résumé, dictée
+├── tests/all.test.js     14 tests (node --test), aucune dépendance
+├── docs/architecture.*   Ce document
+└── README.md             Démarrage, statut des fonctions, références</pre>
+
+<table>
+  <tr><th style="width:17%">Module</th><th style="width:38%">Interface publique</th><th>Responsabilité / garde-fou</th></tr>
+  <tr><td><code>extractor.js</code></td><td><code>extract(texte, dateISO)</code> → {symptoms, onset, severity, temperature, medications, missing}</td><td>Normalisation (accents, casse), lexique par symptôme, dates relatives (« hier », « men el bera7 », « depuis 2 jours »). Toute donnée absente reste <code>null</code> et est listée dans <code>missing</code>.</td></tr>
+  <tr><td><code>redflags.js</code></td><td><code>check(entrée)</code> → {triggered, hits[id, reason, source], message}</td><td>7 règles, chacune avec identifiant et source. Message unique d’orientation ; aucune formule rassurante.</td></tr>
+  <tr><td><code>timeline.js</code></td><td><code>cycleDay(plan, date)</code>, <code>summarize(plan, entrées)</code></td><td>Calcul du jour de cycle ; résumé groupé par symptôme ; conserve l’identifiant de l’entrée source pour chaque point.</td></tr>
+  <tr><td><code>llm.js</code></td><td><code>extractWithLLM(texte, date, clé, modèle)</code></td><td>Désactivé par défaut. Validation stricte de la sortie ; repli local en cas d’échec.</td></tr>
+  <tr><td><code>app.js</code></td><td>—</td><td>Orchestration UI. Enregistre uniquement après clic « Confirmer ». Données dans le navigateur.</td></tr>
+</table>
+
+<h3>Modèle de données d’une entrée confirmée</h3>
+<pre>{ "id": "E6", "entryDate": "2026-11-29", "text": "skhana 38,4 ce soir", "source": "local",
+  "symptoms": [{ "id": "fever", "label": "Fièvre" }],
+  "onset": { "date": "2026-11-29", "how": "aujourd'hui" },
+  "severity": { "level": null, "label": "Non précisée" },
+  "temperature": 38.4, "medications": [], "confirmedByPatient": true,
+  "redflags": { "version": "0.1.0-proto", "triggered": true,
+                "hits": [{ "id": "RF-FEVER-38", "reason": "Température rapportée : 38.4 °C …" }] } }</pre>
+
+<h2>5. Règles d’alerte (à valider par l’équipe d’oncologie)</h2>
+<table>
+  <tr><th style="width:24%">Règle</th><th style="width:30%">Déclencheur</th><th>Source</th></tr>
+  <tr><td>RF-FEVER-38</td><td>Température ≥ 38,0 °C</td><td>Neutropénie fébrile — ESMO 2016 (Klastersky) ; ASCO/IDSA 2018 (Taplitz)</td></tr>
+  <tr><td>RF-FEVER-UNMEASURED</td><td>« Fièvre » sans mesure</td><td>Idem : mesurer et contacter le service</td></tr>
+  <tr><td>RF-NO-FLUIDS</td><td>Impossible de boire</td><td>NCI, <i>Chemotherapy and You</i></td></tr>
+  <tr><td>RF-BLEEDING</td><td>Saignement</td><td>NCI, <i>Chemotherapy and You</i></td></tr>
+  <tr><td>RF-DYSPNEA-CHEST</td><td>Essoufflement / douleur thoracique</td><td>NCI</td></tr>
+  <tr><td>RF-CONFUSION</td><td>Confusion</td><td>Signe d’alerte général</td></tr>
+  <tr><td>RF-SEVERE-GI</td><td>Vomissements / diarrhée sévères</td><td>NCI</td></tr>
+</table>
+
+<h2>6. Tests et statut des fonctions</h2>
+<div class="two">
+<div>
+<p><code>node --test tests/all.test.js</code> — <b>14 / 14 réussis</b>. Couverture :</p>
+<ul>
+  <li>Extraction darija latine, français, arabe ; température « 38,4 » ; heure de prise.</li>
+  <li><b>Cas incomplet</b> : « fourmillements dans les doigts » → date et intensité signalées manquantes, jamais inventées.</li>
+  <li><b>Cas sensible</b> : fièvre sans mesure → alerte quand même.</li>
+  <li>Seuil 37,5 °C n’alerte pas ; aucun texte ne contient « normal ».</li>
+  <li>Jours de cycle (J1, avant le 1er cycle, date absente) ; résumé : sources, début le plus ancien, tendance, lacunes.</li>
+</ul>
+</div>
+<div>
+<table>
+  <tr><th>Fonction</th><th>Statut</th></tr>
+  <tr><td>Extraction locale</td><td><span class="tag ok">réalisé</span></td></tr>
+  <tr><td>Confirmation patient</td><td><span class="tag ok">réalisé</span></td></tr>
+  <tr><td>Règles d’alerte</td><td><span class="tag ok">réalisé</span></td></tr>
+  <tr><td>Cycle + résumé sourcé</td><td><span class="tag ok">réalisé</span></td></tr>
+  <tr><td>Extraction LLM</td><td><span class="tag part">optionnel, non évalué</span></td></tr>
+  <tr><td>Dictée darija</td><td><span class="tag part">partiel</span></td></tr>
+  <tr><td>Plan saisi par l’équipe</td><td><span class="tag sim">simulé</span></td></tr>
+  <tr><td>Validation clinique</td><td><span class="tag no">non réalisé</span></td></tr>
+</table>
+</div>
+</div>
+
+<h2>7. Sécurité, confidentialité et limites</h2>
+<ul>
+  <li><b>Données</b> : fictives ; stockage local au navigateur ; aucune transmission sauf option LLM explicitement activée. En déploiement : consentement, partage du résumé décidé par le patient, accès limité à l’équipe soignante, conformité loi n° 2004-63 et cadre de la télémédecine.</li>
+  <li><b>Clé API</b> : saisie dans le navigateur acceptable pour la démo uniquement ; en production, appel via un serveur.</li>
+  <li><b>Limites</b> : lexique de 16 symptômes ; une intensité par note ; orthographe de la darija variable ; règles et lexique non validés cliniquement.</li>
+</ul>
+
+<h2>8. Évolution vers un déploiement</h2>
+<table>
+  <tr><th style="width:28%">Étape</th><th>Contenu</th></tr>
+  <tr><td>Validation métier</td><td>Revue des règles et du lexique par un oncologue et un(e) infirmier(e) ; jeu de notes annotées pour mesurer l’extraction (locale vs LLM).</td></tr>
+  <tr><td>Backend sécurisé</td><td>API serveur (comptes patient / soignant, chiffrement, journalisation des accès), appel LLM côté serveur.</td></tr>
+  <tr><td>Intégration du plan</td><td>Saisie du calendrier par l’équipe soignante depuis un espace dédié ; notification des changements de rendez-vous.</td></tr>
+  <tr><td>Coûts (estimés, non mesurés)</td><td>Hébergement statique ≈ 0 ; option LLM : quelques centaines de tokens par note ; mode local hors ligne sans coût d’API.</td></tr>
+</table>
+
+<div class="foot">Références : Basch E. et al., J Clin Oncol 2016;34:557-565 et JAMA 2017;318:197-198 · NCI PRO-CTCAE · Klastersky J. et al., Ann Oncol 2016 (ESMO, neutropénie fébrile) · Taplitz R.A. et al., J Clin Oncol 2018 (ASCO/IDSA) · NCI, Chemotherapy and You. Prototype — ne constitue pas un dispositif médical.</div>
+</body>
+</html>
